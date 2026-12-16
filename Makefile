@@ -7,3 +7,4 @@ test:
 install:
 	install -d "$(HOME)/.local/bin"
 	install -m 700 t3_rex.py "$(HOME)/.local/bin/t3-rex"
+	install -m 700 forward.py "$(HOME)/.local/bin/t3-rex-forward"

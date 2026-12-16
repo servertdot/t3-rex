@@ -68,7 +68,7 @@ def wait(seconds):
     return "quit" if not line or line.strip().lower() == "q" else "again"
 
 
-def pairing(cli, url, read_only):
+def pairing(cli, url, read_only, code_only=False):
     command = [cli, "auth", "pairing"]
     args = ["--scope", "orchestration:read"]
     if not read_only:
@@ -84,7 +84,15 @@ def pairing(cli, url, read_only):
         if (not target.startswith(url + "/pair#") or not target.isascii()
                 or not target.isprintable() or sorted(data["scopes"]) != sorted(args[1::2])):
             raise ValueError("Unexpected T3 pairing response")
-        show(url, target)
+        if code_only:
+            code = data["credential"]
+            if not code.isascii() or not code.isalnum():
+                raise ValueError("Unexpected pairing code")
+            print("\033[2J\033[HT3 Code · Add environment\n")
+            print("Address:", url, "\nPairing code:", code, flush=True)
+            print("Private · 3 min · Enter: replace · q + Enter: quit", flush=True)
+        else:
+            show(url, target)
         return wait(180)
     finally:
         try:
@@ -102,7 +110,11 @@ def interrupt(*_):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--read-only", action="store_true", help="Request chat read access only")
+    parser.add_argument("--code", type=int, metavar="PORT",
+                        help="Show a pairing code for this Mac at the forwarded port")
     options = parser.parse_args()
+    if options.code is not None and not 1024 <= options.code <= 65535:
+        parser.error("Expected a forwarded port between 1024 and 65535")
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         sys.exit("Run this command in an interactive Rex terminal.")
     home = Path.home() / ".t3"
@@ -114,8 +126,10 @@ def main():
         url = local_url(runtime)
         check_server(url)
         cli = find_cli(home, runtime)
+        if options.code:
+            url = f"http://127.0.0.1:{options.code}"
         while True:
-            result = pairing(cli, url, options.read_only)
+            result = pairing(cli, url, options.read_only, bool(options.code))
             if result == "timeout":
                 show(url)
                 result = wait(None)
