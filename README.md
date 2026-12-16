@@ -17,12 +17,27 @@ Rex provides the browser and SSH forwarding. The helper creates a sign-in link. 
 
 Install [T3 Code](https://github.com/pingdotgg/t3code) and Tailscale.app in /Applications. Join the same tailnet. Start T3 with its loopback server and default `~/.t3` directory. For an always-on Mac, check `t3 service status` and optionally run `t3 service install`. Finish active tasks before switching launch methods. Sign in to macOS after reboot.
 
-Use Python 3.9+, Git and make. Install Command Line Tools with `xcode-select --install` if needed. Run these commands on each Mac without sudo.
+### Install the Go CLI
+
+Choose one method. For Homebrew, use GitHub SSH access to this repository. Inspect the formula first. If Homebrew requests trust, approve just this formula with `brew trust --formula servertdot/t3-rex/t3-rex`.
+
+```sh
+brew tap servertdot/t3-rex git@github.com:servertdot/t3-rex.git
+brew install --HEAD servertdot/t3-rex/t3-rex
+```
+
+Alternatively build from source with Go 1.23+, Git and make. No third-party Go modules are required.
 
 ```sh
 git clone https://github.com/servertdot/t3-rex.git
 cd t3-rex
 make test && make install
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+For a prebuilt binary download the macOS artifact from a successful GitHub Actions run. Verify it with `shasum -a 256 -c SHA256SUMS` in the extracted directory. Install the matching binary as `~/.local/bin/t3-rex` with mode 700 (arm64 for Apple Silicon, amd64 for Intel). Builds are not notarized. If macOS blocks one, build from source. Make sure the SSH shell can find the command with `command -v t3-rex`.
+
+```sh
 curl -fsS --max-time 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3773/.well-known/t3/environment
 ```
 
@@ -44,15 +59,26 @@ ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 
 5. In **Remote Hosts**, add `ssh://USER@TAILSCALE_IP:22` with the actual user, address and SSH port. On first connection verify the fingerprint for the same key type. In **Edit Host → Forwards**, add the Mac's port 3773. Note the local port assigned by Rex.
 
+## Choose a route
+
+Run `t3-rex setup` on the primary Mac. Press Enter for local-only access. To add another Mac, configure Serve on it first (step 4), then select it by number. The CLI reuses a known mapping or picks a free port starting at 3774. Use the printed port in Rex. It cannot set the iPhone port or edit your tailnet policy.
+
+| CLI | Purpose |
+| --- | --- |
+| `t3-rex hosts`, `t3-rex status` | List local forwards |
+| `t3-rex doctor` | Check T3, Tailscale and each endpoint from this Mac |
+| `t3-rex pair --code 3774` | Show a code on the second Mac |
+| `t3-rex hosts remove 3774` | Remove one local forward |
+
 ## 3. Open T3 on iPhone
 
 Run this in the primary Mac's Rex terminal.
 
 ```sh
-~/.local/bin/t3-rex
+t3-rex
 ```
 
-Tap **Open T3 in Rex**, stay inside Rex and check the environment name. Use `~/.local/bin/t3-rex --read-only` for a new read-only session.
+Tap **Open T3 in Rex**, stay inside Rex and check the environment name. Use `t3-rex --read-only` for a new read-only session.
 
 **3773 → localhost:55001** is an example of automatic port assignment. T3 still listens on 3773 on the Mac. Tap the terminal link so Rex can use the forward. If it works, leave the mapping alone. Keeping the browser address and port stable helps preserve saved environments.
 
@@ -76,10 +102,10 @@ Keep an existing matching forward. If port 3773 is free in Serve, first restrict
 "$TS" serve --bg --tcp=3773 tcp://127.0.0.1:3773
 ```
 
-**On the Mac mini**, replace the example address 100.64.1.2 with the MacBook's Tailscale IPv4 address.
+**On the Mac mini**, skip the install command if setup already added the forward. Otherwise replace the example address 100.64.1.2 with the MacBook's Tailscale IPv4 address.
 
 ```sh
-~/.local/bin/t3-rex-forward install 100.64.1.2
+t3-rex hosts add 100.64.1.2 --listen 3774
 curl -fsS --max-time 8 http://127.0.0.1:3774/.well-known/t3/environment
 ```
 
@@ -92,7 +118,7 @@ Check that the returned `label` identifies the MacBook. Keep this device metadat
 | 3773 | 3773 or automatically assigned | Mac mini |
 | 3774 | 3774 | MacBook |
 
-**In a terminal on the MacBook**, run `~/.local/bin/t3-rex --code 3774`. If Rex assigned another local port to the second forward, use that number in both this command and the address below. Add `--read-only` if needed.
+**In a terminal on the MacBook**, run `t3-rex --code 3774`. If Rex assigned another local port to the second forward, use that number in both this command and the address below. Add `--read-only` if needed.
 
 In the Mac mini web UI open **Settings → Environments → Add environment** and choose manual pairing. Enter `http://127.0.0.1:3774` and the temporary code from the MacBook. Keep its terminal open until paired. Verify a familiar thread on each Mac.
 
@@ -102,7 +128,7 @@ In the Mac mini web UI open **Settings → Environments → Add environment** an
 - After locking the phone, return to Rex. In one test both environments reconnected without a new code after 22 minutes. iOS may suspend the tunnel. If the page stalls, reconnect SSH, check both forwards and reload.
 - **Only the MacBook is offline** — check sleep, T3 and Serve on the MacBook. Repeat the 3774 check from the Mac mini. If it works, compare the second local port in Rex with the address in Environments.
 - **Both are offline** — check the primary SSH connection, Tailscale and port 3773. A different local port can change the browser's storage origin. Try restoring the previous port first.
-- Use an interactive terminal. If the command is missing, use the full path shown above.
+- Use an interactive terminal. If the command is missing, check PATH in the SSH shell or use the full path from the installation step.
 
 ## Security and revocation
 
@@ -111,8 +137,12 @@ In the Mac mini web UI open **Settings → Environments → Add environment** an
 - If you lose your phone, use a trusted device to disable the Rex device in Tailscale, remove its public key from all SSH hosts, terminate its active SSH connections and revoke its T3 sessions on both Macs. Link expiry does not end an established session.
 - Migrating from the old gateway? Run `~/.local/bin/t3-mobile stop` on each previously configured Mac. Use `~/.local/bin/t3-mobile revoke` to also revoke the previous pairing. Check `"$TS" funnel status --json` on each Mac. Installing this helper leaves previous publications unchanged.
 
-## Updates and removal
+## Updating and migrating from Python
 
-In the source directory run `git pull --ff-only`, then `make test && make install`. If forwarding to a second Mac, repeat the forwarder install command on the primary Mac with the same arguments to update the service copy.
+Use `git pull --ff-only && make test && make install` or `brew upgrade --fetch-HEAD t3-rex` for Homebrew. Keep one installation on PATH. The same binary handles pairing and forwarding. The legacy command `t3-rex-forward` is a compatibility symlink in source and Homebrew installs.
 
-Run `~/.local/bin/t3-rex-forward remove` on the Mac mini. Only if you added the MacBook Serve rule for this setup, remove it with `"$TS" serve --tcp=3773 off`. Remove Rex forwards, revoke browser sessions in T3 and delete `~/.local/bin/t3-rex` and `~/.local/bin/t3-rex-forward`.
+On the primary Mac run `t3-rex hosts` to see existing jobs. Repeat `t3-rex service install 100.64.1.2 --listen 3774 --remote 3773` with your original IP and ports to switch the legacy job to Go. This may briefly disconnect the second environment. Check `t3-rex doctor`. The SSH keys, T3 sessions and Tailscale configuration stay intact. The old Python file in ~/.local/share/t3-rex can be removed once the migration is verified.
+
+## Removal
+
+Run `t3-rex uninstall` on each Mac to remove all managed forwards and local CLI installs in ~/.local/bin. For Homebrew follow with `brew uninstall t3-rex`. Remove the Rex forwards and revoke browser sessions separately. Only if you added the MacBook Serve rule for this setup, remove it with `"$TS" serve --tcp=3773 off`.

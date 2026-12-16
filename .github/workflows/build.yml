@@ -1,0 +1,22 @@
+name: macOS
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: make test dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: t3-rex-macos
+          path: |
+            build/t3-rex-darwin-*
+            build/SHA256SUMS
