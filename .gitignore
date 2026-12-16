@@ -1,13 +1,3 @@
-# Only package sources and documentation belong here. Runtime data stays outside Git.
-*
-!/.gitignore
-!/README.md
-!/README.ru.md
-!/Makefile
-!/control.py
-!/gate.cjs
-!/service.cjs
-!/qr.swift
-!/test.cjs
-!/test_control.py
-!/check_package.py
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,18 +1,9 @@
-.PHONY: test install update check
+.PHONY: test install
 PYTHON := /usr/bin/python3
 
 test:
-	node --test test.cjs
-	$(PYTHON) test_control.py -v
-	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
-	xcrun swiftc qr.swift -o "$$tmp/qr"; \
-	printf '%s\n' 'https://example.invalid/pair#fixture' | "$$tmp/qr" --check
-
-check:
-	$(PYTHON) check_package.py
+	$(PYTHON) -m unittest -v test_rex
 
 install:
-	$(PYTHON) control.py install
-
-update:
-	$(PYTHON) control.py update
+	install -d "$(HOME)/.local/bin"
+	install -m 700 t3_rex.py "$(HOME)/.local/bin/t3-rex"

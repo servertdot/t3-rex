@@ -1,80 +1,43 @@
-# t3-mobile
+# t3-mobile · T3 Code in Rex
 
-[Инструкция на русском](README.ru.md)
+[Русская инструкция](README.ru.md)
 
-Connect the T3 Code iPhone app to a Mac while keeping another VPN active on the phone. Tailscale runs on the Mac. You do not need a VPS or Tailscale on iOS.
+Open T3 Code on your iPhone inside the Rex browser. Run one command in a Rex SSH terminal and tap the sign-in link. The chats and agents stay on the selected Mac.
 
 ```text
-iPhone → HTTPS / WSS → Tailscale Funnel :443 → local gateway → local T3 Code server
+Rex browser on iPhone → Rex SSH forward → 127.0.0.1:3773 on the Mac → T3 Code
 ```
 
-This is an unofficial, single-device gateway for macOS. **Funnel creates a public endpoint.** Anyone can request T3 discovery metadata, which may include your environment name, platform and server version. A public certificate can disclose the Mac's DNS name. Use a neutral device name before enabling HTTPS. If the endpoint must remain private, do not use Funnel.
+Rex handles SSH and port forwarding. The helper only creates a short-lived T3 sign-in link. It starts no server and publishes no public endpoint. You can use Rex's built-in Tailscale connection while keeping another VPN active on the phone, provided your network allows it.
 
-## 1. Prepare the Mac
+## Set up each Mac
 
-- Use a logged-in macOS desktop account. Run the installer as yourself, without sudo.
-- Install Xcode Command Line Tools with `xcode-select --install` if needed. The package uses Apple's Python 3.9+, Swift, AppKit and Core Image. No npm or pip dependencies.
-- Install Node.js 24 LTS or 26 LTS. With mise, run `mise install node@24` and `export PATH="$HOME/.local/share/mise/installs/node/24/bin:$PATH"`. Alternatively use `brew install node@24` and `export PATH="$(brew --prefix node@24)/bin:$PATH"`.
-- Start T3 Code with a local server on 127.0.0.1. This integration expects the default `~/.t3/userdata` directory, a T3 CLI with pairing and session commands, DPoP token exchange and the RPC WebSocket ticket endpoint. Compatibility can change between T3 releases.
-- Sign in to Tailscale.app in /Applications. Follow the [Funnel setup guide](https://tailscale.com/docs/features/tailscale-funnel) to enable MagicDNS, HTTPS and Funnel permission for this Mac. Reserve Tailscale HTTPS port 443 for the gateway. Do not publish T3 itself.
-
-## 2. Install
-
-Download **Code → Download ZIP** on GitHub, unzip, then open Terminal in the folder containing this README. You can also use a Git clone. Keep the source directory separate from the installed service.
+1. Start T3 Code on the Mac. The helper expects a loopback server, the default `~/.t3` directory and a T3 CLI that supports scoped pairing. It looks for `~/.t3/bin/t3` and falls back to the running T3 service's versioned binary.
+2. Connect to the Mac in Rex over SSH. For a private remote connection, sign in to Tailscale on the Mac and in Rex, then use the Mac's tailnet address and your SSH key. Check that SSH port forwarding is allowed.
+3. On the Mac, run the following in Terminal. Install Xcode Command Line Tools with `xcode-select --install` if Python 3 or make is missing.
 
 ```sh
+git clone https://github.com/servertdot/t3-mobile.git
+cd t3-mobile
 make test && make install
-export PATH="$HOME/.local/bin:$PATH"
-t3-mobile status
 ```
 
-The tests use temporary directories, fake credentials and local test servers. The installer builds the QR window locally and registers a per-user LaunchAgent. Expect **unpaired** and **Funnel off** before pairing. If your shell cannot find the command in a new window, add the PATH line to your shell profile or use `~/.local/bin/t3-mobile`.
+## Open a chat
 
-## 3. Pair one phone
+1. In Rex, go to **Remote Hosts → Edit Host → Forwards**. Forward the Mac's T3 port to the same local port on the iPhone. The default is **3773 → localhost:3773**. Use the port in the link if yours differs.
+2. In that Mac's Rex terminal, run `~/.local/bin/t3-rex` and tap **Open T3 in Rex**. Keep the page inside Rex. For a new read-only session use `~/.local/bin/t3-rex --read-only`.
+3. If the browser is already signed in, tap the plain localhost link. Enter requests another link. Type **q** and press Enter to quit the helper. Keep the SSH session connected.
 
-```sh
-t3-mobile pair --read-only
-```
+**Keep the sign-in link private.** It expires after three minutes. Quitting requests revocation of the pending link. An established browser session stays authorized until it expires or you revoke it in T3. The default grants chat reading and agent control. Agents can run commands under their own permissions. Read-only pairing does not downgrade a previous browser session.
 
-Keep Terminal open. In T3 Code on iPhone, use the environment pairing scanner to scan the QR within three minutes. Closing the QR window cancels pairing. Keep the QR private. Open a thread and run the checks below on your Mac.
+## Troubleshooting
 
-```sh
-t3-mobile doctor
-t3-mobile stats
-```
+- **No page** — reopen the SSH session, check the forward and make sure T3 is running. If the phone was locked or Rex went into the background, iOS may have suspended the tunnel.
+- **Switching Macs** — close the first forward before reusing the same local port. Check the environment name before sending a prompt. If the browser remembers the wrong Mac, sign out and pair again.
+- **No link** — run the helper interactively in Rex. It refuses redirected input or output to keep credentials out of logs.
 
-A successful connection increments the WebSocket count. Backgrounding the iOS app can close the connection. On a second Mac, install and pair independently. Never copy pairing state between Macs.
+## Moving from the old gateway
 
-**To send prompts and operate agents**, run `t3-mobile pair` without the flag. If already paired, revoke first and scan a fresh QR. This grants orchestration control, which can allow agents to run shell commands or modify files with your permissions. Even read-only access can reveal sensitive conversations.
+The [previous revision](https://github.com/servertdot/t3-mobile/tree/b2c73092a9155ca2662e769d2eec435e440f9d4f) used a public gateway. Installing `t3-rex` leaves that service and the old `t3-mobile` command untouched. After verifying Rex, run `~/.local/bin/t3-mobile stop` on each previously configured Mac to stop that gateway. Use `~/.local/bin/t3-mobile revoke` to also revoke its pairing. Check `tailscale funnel status --json` for remaining public routes.
 
-## Operations
-
-| Command | Effect |
-| --- | --- |
-| `t3-mobile status` | Show Funnel, LaunchAgent and granted scopes |
-| `t3-mobile doctor` | Check a paired installation, runtime, private file modes and registration |
-| `t3-mobile stats` | Show HTTP and WebSocket counts since startup, without credentials |
-| `t3-mobile stop` | Stop the gateway and its Funnel, keeping the pairing |
-| `t3-mobile start` / `restart` | Resume or reload the gateway |
-| `t3-mobile revoke` | Disable local access and revoke the session in T3 |
-
-**Lost phone?** Run `t3-mobile revoke` immediately. If T3 is offline, retry after it starts to finish server-side revocation. A stop alone preserves the pairing.
-
-### Updates and removal
-
-Close any pairing window. From a fresh source checkout run `make test && make update`. The updater backs up the previous code and plist locally, preserves registration and tries to roll back if startup fails. A running service briefly disconnects. A stopped service stays stopped.
-
-To remove the installation, first complete revocation and run `t3-mobile stop`. Remove only the installed command `~/.local/bin/t3-mobile`, the plist `~/Library/LaunchAgents/local.t3.mobile.plist` and the application directory `~/.local/share/t3-mobile` after checking its contents. Leave T3 and other Tailscale routes intact.
-
-### Troubleshooting
-
-- **Funnel unavailable** — check the Mac is awake, Tailscale is signed in, Funnel is allowed and port 443 is free. Check whether the phone's VPN permits the public DNS name. Retry pairing after initial certificate provisioning.
-- **Threads do not open** — keep T3 in the foreground, run `doctor` and compare `stats` before and after opening a thread. Discovery alone does not prove authentication. Look for a new WebSocket connection.
-- **After a T3 update** — start the local server and run `t3-mobile restart`. The gateway resolves the CLI from the current process or the stable CLI location, with the installed path as fallback.
-- **After reboot** — log in to macOS and start T3 and Tailscale. LaunchAgent runs in the user session. The gateway cannot wake a sleeping Mac.
-
-## Trust and privacy
-
-T3 validates signed DPoP proofs and token expiry. The gateway pins one device key and token digest, restricts routes and makes issued WebSocket tickets single-use. An unconfirmed token rotation can be retried with the previous token and the same key until T3 rejects it or the new token is confirmed. The previous token cannot request a session or ticket through the gateway. Rate limits reduce load but cannot guarantee availability.
-
-Keep runtime files, backups, logs and QR images out of Git and support requests. The advanced `pair --pipe` option sends a live pairing credential to stdout and is only for a trusted QR renderer. Never redirect it to a file or log. Before committing, run `make check` to examine the Git index for unexpected files and common secret formats. This is a guardrail, not a guarantee.
+To uninstall this helper, remove `~/.local/bin/t3-rex`. Revoke browser sessions separately in T3.
